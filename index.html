@@ -985,7 +985,7 @@
   <main class="mapbox">
     <div id="map"></div>
     <div class="error" id="error" role="alert"></div>
-    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Tracks: <a href="https://www.bts.gov" target="_blank" rel="noopener">US DOT BTS</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
   </main>
 </div>
 
@@ -1136,7 +1136,7 @@
       localStorage.setItem(THEME_KEY, currentTheme);
     } catch {}
 
-    if (all.length) drawRoutes(currentQuery());
+    if (all.length || tracks) drawRoutes(currentQuery());
   }
 
   function currentQuery() {
@@ -1185,7 +1185,63 @@
     ).toLowerCase().includes(q);
   }
 
+  // Real track shapes: US DOT / BTS National Transportation Atlas Database (public domain).
+  const TRACKS_URL = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_Amtrak_Routes/FeatureServer/0/query' +
+    '?where=1%3D1&outFields=*&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0001&f=geojson';
+  const trackRenderer = L.canvas({ padding: 0.5 });
+  let tracks = null;
+  let drawnKey = '';
+
+  async function loadTracks() {
+    try {
+      const features = [];
+      let more = true;
+      while (more) {
+        const r = await fetch(`${TRACKS_URL}&resultOffset=${features.length}`);
+        if (!r.ok) throw new Error('Track data returned HTTP ' + r.status);
+        const data = await r.json();
+        if (!data.features) throw new Error('Track data was not readable');
+        features.push(...data.features);
+        more = data.features.length > 0 && Boolean(data.exceededTransferLimit || data.properties?.exceededTransferLimit);
+      }
+      if (!features.length) return;
+      tracks = features;
+      drawRoutes(currentQuery());
+    } catch (err) {
+      console.warn('Using straight station-to-station lines', err);
+    }
+  }
+
   function drawRoutes(q) {
+    const style = {
+      color: currentTheme === 'dark' ? '#139ad2' : '#0284c7',
+      weight: 2.5,
+      opacity: currentTheme === 'dark' ? 0.92 : 0.8,
+      lineCap: 'round',
+      lineJoin: 'round'
+    };
+
+    if (tracks) {
+      // While searching, keep only the routes of matching trains (if their names line up).
+      let shown = tracks;
+      if (q) {
+        const names = [...new Set(all.filter(t => matchesQuery(t, q))
+          .map(t => String(t.routeName || '').toLowerCase()).filter(Boolean))];
+        const hits = tracks.filter(f => {
+          const text = Object.values(f.properties || {}).join(' | ').toLowerCase();
+          return names.some(n => text.includes(n));
+        });
+        if (hits.length) shown = hits;
+      }
+      const key = `${currentTheme}|${q}|${shown.length}`;
+      if (key === drawnKey) return;
+      drawnKey = key;
+      railLayer.clearLayers();
+      L.geoJSON(shown, { style, renderer: trackRenderer, interactive: false }).addTo(railLayer);
+      return;
+    }
+
+    // Backup until the track data arrives: straight lines between stations.
     railLayer.clearLayers();
     const routes = new Map();
     for (const t of all) {
@@ -1196,15 +1252,8 @@
       const key = String(t.routeName || t.route || t.trainNum || 'unknown');
       if (pts.length > 1 && !routes.has(key)) routes.set(key, pts);
     }
-    const lineColor = currentTheme === 'dark' ? '#139ad2' : '#0284c7';
     for (const pts of routes.values()) {
-      L.polyline(pts, {
-        color: lineColor,
-        weight: 3,
-        opacity: currentTheme === 'dark' ? 0.92 : 0.78,
-        lineCap: 'round',
-        lineJoin: 'round'
-      }).addTo(railLayer);
+      L.polyline(pts, { ...style, interactive: false }).addTo(railLayer);
     }
   }
 
@@ -1330,6 +1379,7 @@
   refreshEl.addEventListener('click', load);
 
   load();
+  loadTracks();
   setInterval(load, 30000);
 })();
 </script>
