@@ -57,7 +57,7 @@
     --pill-late-fg: #1c1300;
     --pill-late-border: #593b00;
     --pill-very-bg: #ef4444;
-    --pill-very-fg: #ffffff;
+    --pill-very-fg: #1c0303;
     --pill-very-border: #5f1414;
   }
 
@@ -109,7 +109,7 @@
     --pill-late-fg: #1a1200;
     --pill-late-border: #5c4300;
     --pill-very-bg: #ef3b16;
-    --pill-very-fg: #ffffff;
+    --pill-very-fg: #1c0303;
     --pill-very-border: #661303;
   }
 
@@ -488,6 +488,35 @@
     color: var(--text-muted);
     font-size: 13px;
   }
+
+  /* Most delayed trains */
+  .latest button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 5px 4px;
+    border: 0;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text);
+    font: inherit;
+    font-size: 12.5px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .latest button:hover,
+  .latest button:focus-visible { background: var(--surface-hover); }
+  .latest .trainicon { min-width: 42px; box-shadow: none; }
+  .latest .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .latest .mins { color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .latest p { margin: 2px; font-size: 12px; color: var(--text-muted); }
 
   /* Map */
   .mapbox {
@@ -918,12 +947,8 @@
     </section>
 
     <section class="card">
-      <h2>Map key</h2>
-      <div class="rows key-rows">
-        <div class="row"><i class="dot"></i>Under 10 min late / unknown</div>
-        <div class="row"><i class="dot late"></i>Late (10–59 min)</div>
-        <div class="row"><i class="dot very"></i>Very late (1 hr or more)</div>
-      </div>
+      <h2>Latest trains</h2>
+      <div id="latest" class="rows latest"></div>
       <div class="feednote">Locations and train status are provided by Amtraker from Amtrak’s public tracker data. Refreshes every 30 seconds; positions depend on Amtrak’s latest report.</div>
       <a class="service" href="https://www.amtrak.com/track-your-train.html" target="_blank" rel="noopener">
         <span>Official Amtrak tracker</span>
@@ -1245,6 +1270,45 @@
     }
   }
 
+  const latestEl = document.getElementById('latest');
+  const markers = new Map();
+
+  function hasPosition(t) {
+    return Boolean(Number(t.lat) && Number(t.lon));
+  }
+
+  function duration(minutes) {
+    const h = Math.floor(minutes / 60);
+    const m = minutes % 60;
+    return h ? `${h}h ${m}m` : `${m} min`;
+  }
+
+  function drawLatest() {
+    const top = all
+      .filter(t => hasPosition(t) && delayMinutes(t) >= 10)
+      .sort((a, b) => delayMinutes(b) - delayMinutes(a))
+      .slice(0, 5);
+    latestEl.innerHTML = top.map(t => `
+      <button type="button" data-key="${esc(trainKey(t))}">
+        <span class="trainicon ${category(t)}">${esc(t.trainNumRaw || t.trainNum || '?')}</span>
+        <span class="name">${esc(t.routeName || 'Amtrak')}</span>
+        <span class="mins">${duration(delayMinutes(t))}</span>
+      </button>`).join('') || '<p>No trains 10 or more minutes late.</p>';
+  }
+
+  latestEl.addEventListener('click', e => {
+    const key = e.target.closest('button')?.dataset.key;
+    if (!key) return;
+    if (!markers.has(key)) {
+      searchEl.value = '';
+      paint();
+    }
+    const marker = markers.get(key);
+    if (!marker) return;
+    map.setView(marker.getLatLng(), Math.max(map.getZoom(), 8));
+    marker.openPopup();
+  });
+
   function paint() {
     const q = currentQuery();
     searchClearEl.classList.toggle('visible', q.length > 0);
@@ -1253,7 +1317,9 @@
     let markerToReopen = null;
 
     layer.clearLayers();
+    markers.clear();
     drawRoutes(q);
+    drawLatest();
 
     const visible = all.filter(t => matchesQuery(t, q));
     const counts = { on: 0, late: 0, very: 0 };
@@ -1302,6 +1368,7 @@
         icon,
         title: `Train ${label} · ${t.routeName || ''}`
       }).bindPopup(popup).addTo(layer);
+      markers.set(key, marker);
 
       marker.on('popupopen', () => { openTrainKey = key; });
       marker.on('popupclose', () => {
