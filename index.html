@@ -6,6 +6,7 @@
 <meta name="color-scheme" content="dark light">
 <title>Amtrak Live Train Map</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha256-qx5w1Z7EBGW65+cDDaLzzPKBM/1QLmK9WY7vut/XpzI=" crossorigin="">
 <style>
   :root,
   [data-theme="dark"] {
@@ -33,7 +34,7 @@
     --live-border: rgba(0, 207, 74, 0.36);
     --live-text: #7ef2a6;
     --live-dot: #00cf4a;
-    --map-bg: #141516;
+    --map-bg: #0b0c0d;
     --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.38);
     --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.56);
     --scrollbar-thumb: #363b3e;
@@ -525,11 +526,6 @@
     background: var(--map-bg);
   }
 
-  /* Single consistent dark basemap filter across all zoom levels */
-  [data-theme="dark"] .leaflet-tile-pane {
-    filter: brightness(0.70) contrast(1.12);
-  }
-
   /* Train markers */
   .trainicon {
     display: inline-flex;
@@ -989,11 +985,13 @@
   <main class="mapbox">
     <div id="map"></div>
     <div class="error" id="error" role="alert"></div>
-    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Basemap © Esri and data providers</div>
+    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
   </main>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js" integrity="sha256-6ZgdNFWrBbxJPxG37BYUjURFM1ci3B9I7/uKvM+Jbbk=" crossorigin=""></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js" integrity="sha256-Hmz4yz61/ZCYeaob82o4P7UGyaWy27+rq85lopTdH8s=" crossorigin=""></script>
 <script>
 (() => {
   const API = 'https://api.amtraker.com/v3/trains';
@@ -1007,31 +1005,109 @@
   const errorEl = document.getElementById('error');
   const updatedEl = document.getElementById('updated');
 
-  const map = L.map('map', { zoomControl: true }).setView([38.8, -97.5], 5);
+  const map = L.map('map', { zoomControl: true, minZoom: 3, maxZoom: 16 }).setView([38.8, -97.5], 5);
 
-  const darkBase = L.tileLayer(
-    'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 16, attribution: 'Tiles © Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS user community' }
-  );
-  const darkRef = L.tileLayer(
-    'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 16, attribution: '' }
-  );
-  const lightBase = L.tileLayer(
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 19, attribution: 'Tiles © Esri — Sources: Esri, HERE, Garmin, USGS, Intermap, INCREMENT P, NRCan, Esri Japan, METI, Esri China (Hong Kong), Esri Korea, Esri (Thailand), NGCC, © OpenStreetMap contributors, and the GIS User Community' }
-  );
+  // Basemap colors. Edit these to restyle the map.
+  const PALETTES = {
+    dark: {
+      land: '#0b0c0d', water: '#040506', state: '#6b737a', country: '#8d969e',
+      highway: '#3a4046', road: '#2a2e33', street: '#1d2023',
+      label: '#aab2b8', halo: '#0b0c0d'
+    },
+    light: {
+      land: '#f4f5f3', water: '#c9dbe3', state: '#9aa5ad', country: '#6f7b84',
+      highway: '#c3c9cd', road: '#d6dadd', street: '#e3e6e8',
+      label: '#3f4c55', halo: '#f4f5f3'
+    }
+  };
+
+  // Zoom numbers in this style are one lower than Leaflet's (style 6 = Leaflet 7).
+  function mapStyle(c) {
+    const road = (id, classes, minzoom, color, thin, thick) => ({
+      id, type: 'line', source: 'omt', 'source-layer': 'transportation', minzoom,
+      filter: ['match', ['get', 'class'], classes, true, false],
+      layout: { 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': color,
+        'line-width': ['interpolate', ['linear'], ['zoom'], minzoom, thin, 15, thick]
+      }
+    });
+    const border = (id, level, color, width) => ({
+      id, type: 'line', source: 'omt', 'source-layer': 'boundary',
+      filter: ['all', ['==', ['get', 'admin_level'], level], ['!=', ['get', 'maritime'], 1]],
+      paint: { 'line-color': color, 'line-width': width }
+    });
+    const label = (id, placeClass, minzoom, maxzoom, size, extra = {}) => ({
+      id, type: 'symbol', source: 'omt', 'source-layer': 'place', minzoom, maxzoom,
+      filter: ['==', ['get', 'class'], placeClass],
+      layout: {
+        'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': size,
+        ...extra
+      },
+      paint: { 'text-color': c.label, 'text-halo-color': c.halo, 'text-halo-width': 1.4 }
+    });
+
+    return {
+      version: 8,
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
+      sources: { omt: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } },
+      layers: [
+        { id: 'land', type: 'background', paint: { 'background-color': c.land } },
+        { id: 'water', type: 'fill', source: 'omt', 'source-layer': 'water', paint: { 'fill-color': c.water } },
+        road('streets', ['minor', 'service'], 12, c.street, 0.4, 3),
+        road('local-roads', ['secondary', 'tertiary'], 9, c.road, 0.4, 4),
+        road('main-roads', ['primary'], 7, c.road, 0.5, 5),
+        road('trunk-roads', ['trunk'], 5, c.highway, 0.4, 5),
+        road('highways', ['motorway'], 3, c.highway, 0.5, 6),
+        border('state-lines', 4, c.state, 0.8),
+        border('country-lines', 2, c.country, 1.3),
+        // Later label layers get placed first, so bigger places win collisions.
+        label('villages', 'village', 11, 24, 11),
+        label('towns', 'town', 9, 24, 12),
+        label('cities', 'city', 6, 24, 13),
+        label('states', 'state', 2, 6, 12, { 'text-transform': 'uppercase', 'text-letter-spacing': 0.08 })
+      ]
+    };
+  }
+
+  let basemap = null;
+  // The detailed map needs a background worker, which some preview windows block.
+  let useFallback = false;
+  try {
+    const url = URL.createObjectURL(new Blob([''], { type: 'text/javascript' }));
+    new Worker(url).terminate();
+    URL.revokeObjectURL(url);
+  } catch {
+    useFallback = true;
+  }
 
   function syncBasemap() {
-    [darkBase, darkRef, lightBase].forEach(l => {
-      if (map.hasLayer(l)) map.removeLayer(l);
-    });
-    if (currentTheme === 'dark') {
-      darkBase.addTo(map);
-      darkRef.addTo(map);
-    } else {
-      lightBase.addTo(map);
+    if (!useFallback) {
+      try {
+        if (!basemap) {
+          basemap = L.maplibreGL({ style: mapStyle(PALETTES[currentTheme]), interactive: false });
+          basemap.addTo(map);
+        } else {
+          basemap.getMaplibreMap().setStyle(mapStyle(PALETTES[currentTheme]));
+        }
+        return;
+      } catch (err) {
+        console.warn('Detailed map unavailable, using simple map', err);
+        useFallback = true;
+        try { map.removeLayer(basemap); } catch {}
+      }
     }
+    // Simple label-free backup for places that block the detailed map.
+    if (basemap && map.hasLayer(basemap)) {
+      try { map.removeLayer(basemap); } catch {}
+    }
+    const service = currentTheme === 'dark' ? 'Canvas/World_Dark_Gray_Base' : 'Canvas/World_Light_Gray_Base';
+    basemap = L.tileLayer(
+      `https://services.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/{z}/{y}/{x}`,
+      { maxZoom: 16 }
+    ).addTo(map);
   }
 
   const railLayer = L.layerGroup().addTo(map);
