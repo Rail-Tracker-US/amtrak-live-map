@@ -50,8 +50,6 @@
     --dot-on: #00cf4a;
     --dot-late: #f5b700;
     --dot-very: #ef4444;
-    --dot-extreme: #7e8b99;
-    --dot-cancel: #cbd5e1;
     --pill-on-bg: #00cf4a;
     --pill-on-fg: #07190d;
     --pill-on-border: #0a2e16;
@@ -61,12 +59,6 @@
     --pill-very-bg: #ef4444;
     --pill-very-fg: #ffffff;
     --pill-very-border: #5f1414;
-    --pill-extreme-bg: #475569;
-    --pill-extreme-fg: #f8fafc;
-    --pill-extreme-border: #94a3b8;
-    --pill-cancel-bg: #cbd5e1;
-    --pill-cancel-fg: #0f172a;
-    --pill-cancel-border: #475569;
   }
 
   [data-theme="light"] {
@@ -110,8 +102,6 @@
     --dot-on: #16a34a;
     --dot-late: #eab308;
     --dot-very: #dc2626;
-    --dot-extreme: #64748b;
-    --dot-cancel: #94a3b8;
     --pill-on-bg: #16c665;
     --pill-on-fg: #052312;
     --pill-on-border: #0b2618;
@@ -121,12 +111,6 @@
     --pill-very-bg: #ef3b16;
     --pill-very-fg: #ffffff;
     --pill-very-border: #661303;
-    --pill-extreme-bg: #475569;
-    --pill-extreme-fg: #f8fafc;
-    --pill-extreme-border: #1e293b;
-    --pill-cancel-bg: #cbd5e1;
-    --pill-cancel-fg: #0f172a;
-    --pill-cancel-border: #475569;
   }
 
   * { box-sizing: border-box; }
@@ -448,14 +432,6 @@
     background: var(--dot-very);
     box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.18);
   }
-  .dot.extreme {
-    background: var(--dot-extreme);
-    box-shadow: 0 0 0 3px rgba(126, 139, 153, 0.2);
-  }
-  .dot.cancel {
-    background: var(--dot-cancel);
-    box-shadow: 0 0 0 3px rgba(203, 213, 225, 0.18);
-  }
 
   .key-rows {
     margin-top: 6px;
@@ -562,17 +538,7 @@
     border-color: var(--pill-very-border);
   }
 
-  .trainicon.extreme {
-    background: var(--pill-extreme-bg);
-    color: var(--pill-extreme-fg);
-    border-color: var(--pill-extreme-border);
-  }
 
-  .trainicon.cancel {
-    background: var(--pill-cancel-bg);
-    color: var(--pill-cancel-fg);
-    border-color: var(--pill-cancel-border);
-  }
 
   /* Leaflet controls (high specificity to override Leaflet & .leaflet-touch defaults) */
   .leaflet-bar {
@@ -723,21 +689,9 @@
     color: #f87171;
     border-color: rgba(239, 68, 68, 0.35);
   }
-  .pop-badge.extreme {
-    background: rgba(148, 163, 184, 0.16);
-    color: #cbd5e1;
-    border-color: rgba(148, 163, 184, 0.32);
-  }
-  .pop-badge.cancel {
-    background: rgba(203, 213, 225, 0.16);
-    color: #e2e8f0;
-    border-color: rgba(203, 213, 225, 0.36);
-  }
   [data-theme="light"] .pop-badge.on { color: #15803d; }
   [data-theme="light"] .pop-badge.late { color: #a16207; }
   [data-theme="light"] .pop-badge.very { color: #b91c1c; }
-  [data-theme="light"] .pop-badge.extreme { color: #334155; }
-  [data-theme="light"] .pop-badge.cancel { color: #334155; }
 
   .pop-grid {
     display: grid;
@@ -960,19 +914,15 @@
         <div class="row"><strong id="ontime">—</strong><i class="dot"></i>On time</div>
         <div class="row"><strong id="late">—</strong><i class="dot late"></i>Late</div>
         <div class="row"><strong id="very">—</strong><i class="dot very"></i>Very late</div>
-        <div class="row"><strong id="extreme">—</strong><i class="dot extreme"></i>Extremely late</div>
-        <div class="row"><strong id="cancel">—</strong><i class="dot cancel"></i>Service disruption</div>
       </div>
     </section>
 
     <section class="card">
       <h2>Map key</h2>
       <div class="rows key-rows">
-        <div class="row"><i class="dot"></i>On time / unknown delay</div>
-        <div class="row"><i class="dot late"></i>Late (1–29 min)</div>
-        <div class="row"><i class="dot very"></i>Very late (30–59 min)</div>
-        <div class="row"><i class="dot extreme"></i>Extremely late (60+ min)</div>
-        <div class="row"><i class="dot cancel"></i>Service disruption</div>
+        <div class="row"><i class="dot"></i>Under 10 min late / unknown</div>
+        <div class="row"><i class="dot late"></i>Late (10–59 min)</div>
+        <div class="row"><i class="dot very"></i>Very late (1 hr or more)</div>
       </div>
       <div class="feednote">Locations and train status are provided by Amtraker from Amtrak’s public tracker data. Refreshes every 30 seconds; positions depend on Amtrak’s latest report.</div>
       <a class="service" href="https://www.amtrak.com/track-your-train.html" target="_blank" rel="noopener">
@@ -1189,13 +1139,14 @@
   }
 
   function category(t) {
-    const s = String(t.statusMsg || '').toLowerCase();
     const d = delayMinutes(t);
-    if (/cancel|disrupt|suspend/.test(s)) return 'cancel';
-    if (d >= 60) return 'extreme';
-    if (d >= 30) return 'very';
-    if (d > 0) return 'late';
+    if (d >= 60) return 'very';
+    if (d >= 10) return 'late';
     return 'on';
+  }
+
+  function isDisrupted(t) {
+    return /cancel|disrupt|suspend/i.test(String(t.statusMsg || ''));
   }
 
   function esc(s) {
@@ -1305,15 +1256,13 @@
     drawRoutes(q);
 
     const visible = all.filter(t => matchesQuery(t, q));
-    const counts = { on: 0, late: 0, very: 0, extreme: 0, cancel: 0 };
+    const counts = { on: 0, late: 0, very: 0 };
     all.forEach(t => counts[category(t)]++);
 
     document.getElementById('active').textContent = all.length;
     document.getElementById('ontime').textContent = counts.on;
     document.getElementById('late').textContent = counts.late;
     document.getElementById('very').textContent = counts.very;
-    document.getElementById('extreme').textContent = counts.extreme;
-    document.getElementById('cancel').textContent = counts.cancel;
 
     for (const t of visible) {
       const lat = Number(t.lat);
@@ -1327,7 +1276,7 @@
       const next = t.eventName || t.stations?.find(s => s.status === 'Enroute')?.name || '—';
       const d = delayMinutes(t);
       const statusMsg = String(t.statusMsg || '').trim();
-      const statusText = (c !== 'cancel' && lastReport(t)?.text) || statusMsg || (d ? `${d} min late` : 'On time');
+      const statusText = (!isDisrupted(t) && lastReport(t)?.text) || statusMsg || (d ? `${d} min late` : 'On time');
       const speedText = Number.isFinite(Number(t.velocity)) ? `${Math.round(Number(t.velocity))} mph` : '—';
       const updatedText = formatTimestamp(t.updatedAt || t.lastValTS);
 
