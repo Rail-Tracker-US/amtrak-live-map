@@ -525,13 +525,9 @@
     background: var(--map-bg);
   }
 
-  /* Zoomed out: clean flat matte charcoal (no green terrain shading).
-     Zoomed in (street level): rich street grid, slate-teal rivers, subtle parks. */
-  [data-theme="dark"] #map.dark-overview .leaflet-tile-pane {
+  /* Single consistent dark basemap filter across all zoom levels */
+  [data-theme="dark"] .leaflet-tile-pane {
     filter: brightness(0.82) contrast(1.08);
-  }
-  [data-theme="dark"] #map.dark-detail .leaflet-tile-pane {
-    filter: invert(94%) hue-rotate(180deg) brightness(90%) contrast(102%) saturate(60%);
   }
 
   /* Train markers */
@@ -1013,46 +1009,26 @@
 
   const map = L.map('map', { zoomControl: true }).setView([38.8, -97.5], 5);
 
-  const mapEl = document.getElementById('map');
-  const darkOverviewBase = L.tileLayer(
+  const darkBase = L.tileLayer(
     'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     { maxZoom: 16, attribution: 'Tiles © Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS user community' }
   );
-  const darkOverviewRef = L.tileLayer(
+  const darkRef = L.tileLayer(
     'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
     { maxZoom: 16, attribution: '' }
-  );
-  const darkDetailBase = L.tileLayer(
-    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}',
-    { maxZoom: 19, attribution: 'Tiles © Esri — Esri, HERE, Garmin, Intermap, increment P Corp., GEBCO, USGS, FAO, NPS, NRCAN, GeoBase, IGN, Kadaster NL, Ordnance Survey, Esri Japan, METI, Esri China (Hong Kong), © OpenStreetMap contributors, and the GIS User Community' }
   );
   const lightBase = L.tileLayer(
     'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
     { maxZoom: 19, attribution: 'Tiles © Esri — Sources: Esri, HERE, Garmin, USGS, Intermap, INCREMENT P, NRCan, Esri Japan, METI, Esri China (Hong Kong), Esri Korea, Esri (Thailand), NGCC, © OpenStreetMap contributors, and the GIS User Community' }
   );
 
-  const DETAIL_ZOOM = 11;
-  let activeBasemapMode = null;
-
   function syncBasemap() {
-    const mode = currentTheme === 'light'
-      ? 'light'
-      : (map.getZoom() >= DETAIL_ZOOM ? 'dark-detail' : 'dark-overview');
-    if (mode === activeBasemapMode) return;
-    activeBasemapMode = mode;
-
-    [darkOverviewBase, darkOverviewRef, darkDetailBase, lightBase].forEach(l => {
+    [darkBase, darkRef, lightBase].forEach(l => {
       if (map.hasLayer(l)) map.removeLayer(l);
     });
-    mapEl.classList.remove('dark-overview', 'dark-detail');
-
-    if (mode === 'dark-detail') {
-      mapEl.classList.add('dark-detail');
-      darkDetailBase.addTo(map);
-    } else if (mode === 'dark-overview') {
-      mapEl.classList.add('dark-overview');
-      darkOverviewBase.addTo(map);
-      darkOverviewRef.addTo(map);
+    if (currentTheme === 'dark') {
+      darkBase.addTo(map);
+      darkRef.addTo(map);
     } else {
       lightBase.addTo(map);
     }
@@ -1265,9 +1241,6 @@
   }
 
   applyTheme(currentTheme);
-  map.on('zoomend', () => {
-    if (currentTheme === 'dark') syncBasemap();
-  });
 
   themeToggleEl.addEventListener('click', () => {
     applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
