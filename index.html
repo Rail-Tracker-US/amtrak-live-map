@@ -1143,7 +1143,44 @@
     return searchEl.value.trim().toLowerCase();
   }
 
+  // Station city and state, used for text like "3 min late @ Centralia, IL".
+  let stationInfo = {};
+
+  async function loadStations() {
+    try {
+      const r = await fetch('https://api.amtraker.com/v3/stations');
+      if (!r.ok) throw new Error('Station list returned HTTP ' + r.status);
+      stationInfo = await r.json();
+      if (all.length) paint();
+    } catch (err) {
+      console.warn('Station list unavailable', err);
+    }
+  }
+
+  // How early or late the train was at the latest station it reached.
+  function lastReport(t) {
+    const stations = Array.isArray(t.stations) ? t.stations : [];
+    for (let i = stations.length - 1; i >= 0; i--) {
+      const s = stations[i];
+      if (s.status !== 'Departed' && s.status !== 'Station') continue;
+      const pairs = s.status === 'Departed'
+        ? [[s.dep, s.schDep], [s.arr, s.schArr]]
+        : [[s.arr, s.schArr], [s.dep, s.schDep]];
+      for (const [actual, scheduled] of pairs) {
+        const minutes = Math.round((Date.parse(actual) - Date.parse(scheduled)) / 60000);
+        if (!Number.isFinite(minutes)) continue;
+        const info = stationInfo[s.code];
+        const place = info?.city && info?.state ? `${info.city}, ${info.state}` : s.name || s.code;
+        const timing = minutes > 0 ? `${minutes} min late` : minutes < 0 ? `${-minutes} min early` : 'On time';
+        return { minutes, text: `${timing} @ ${place}` };
+      }
+    }
+    return null;
+  }
+
   function delayMinutes(t) {
+    const report = lastReport(t);
+    if (report) return Math.max(report.minutes, 0);
     const v = Number(t.delay ?? t.lateness ?? t.delayMinutes);
     if (Number.isFinite(v) && v > 0) return v;
     const msg = String(t.statusMsg || t.trainTimely || '');
@@ -1289,7 +1326,8 @@
       const key = trainKey(t);
       const next = t.eventName || t.stations?.find(s => s.status === 'Enroute')?.name || '—';
       const d = delayMinutes(t);
-      const statusText = String(t.statusMsg || '').trim() || (d ? `${d} min late` : 'On time');
+      const statusMsg = String(t.statusMsg || '').trim();
+      const statusText = (c !== 'cancel' && lastReport(t)?.text) || statusMsg || (d ? `${d} min late` : 'On time');
       const speedText = Number.isFinite(Number(t.velocity)) ? `${Math.round(Number(t.velocity))} mph` : '—';
       const updatedText = formatTimestamp(t.updatedAt || t.lastValTS);
 
@@ -1380,6 +1418,7 @@
 
   load();
   loadTracks();
+  loadStations();
   setInterval(load, 30000);
 })();
 </script>
