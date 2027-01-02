@@ -534,6 +534,8 @@
   }
   .results[hidden] { display: none; }
 
+  #feedProblems:empty { display: none; }
+
   /* Map */
   .mapbox {
     position: relative;
@@ -922,7 +924,7 @@
 <body>
 <header class="bar">
   <div class="title">Intercity Rail Map</div>
-  <span class="live">LIVE · AMTRAK</span>
+  <span class="live">LIVE</span>
   <div class="spacer"></div>
   <div class="search-wrap">
     <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -953,7 +955,7 @@
 <div class="layout">
   <aside>
     <section class="card">
-      <h2>Quick Look: <span class="brand">Amtrak</span></h2>
+      <h2>Quick Look: <span class="brand">All trains</span></h2>
       <div id="updated" class="updated">Connecting to live feed…</div>
       <div class="totals"><strong id="active">—</strong><span>Active trains</span></div>
       <div class="rows">
@@ -966,7 +968,8 @@
     <section class="card">
       <h2>Latest trains</h2>
       <div id="latest" class="rows latest"></div>
-      <div class="feednote">Locations and train status are provided by Amtraker from Amtrak’s public tracker data. Refreshes every 30 seconds; positions depend on Amtrak’s latest report.</div>
+      <div id="feedProblems" class="feednote"></div>
+      <div class="feednote">Amtrak data is from Amtraker; commuter data is from SEPTA and MARC (MDOT MTA). Refreshes every 30 seconds; positions depend on Amtrak’s latest report.</div>
       <a class="service" href="https://www.amtrak.com/track-your-train.html" target="_blank" rel="noopener">
         <span>Official Amtrak tracker</span>
         <span aria-hidden="true">↗</span>
@@ -1416,14 +1419,164 @@
     }
   }
 
+  // ---- Commuter trains (SEPTA and MARC) ----
+  const SEPTA_URL = 'https://www3.septa.org/api/TrainView/index.php';
+  const MARC_URL = 'https://mdotmta-gtfs-rt.s3.amazonaws.com/MARC+RT/';
+  let amtrak = [];
+  const commuter = { SEPTA: [], MARC: [] };
+  const feedProblems = new Set();
+
+  // Some feeds refuse a normal request from a web page; a script tag (JSONP) is the other way in.
+  function jsonp(url) {
+    return new Promise((resolve, reject) => {
+      const name = `septa_${Date.now()}`;
+      const script = document.createElement('script');
+      const done = (fn, value) => {
+        clearTimeout(timer);
+        delete window[name];
+        script.remove();
+        fn(value);
+      };
+      const timer = setTimeout(() => done(reject, new Error('Timed out')), 10000);
+      window[name] = data => done(resolve, data);
+      script.onerror = () => done(reject, new Error('Blocked'));
+      script.src = `${url}?callback=${name}`;
+      document.head.appendChild(script);
+    });
+  }
+
+  async function fetchSepta() {
+    let data;
+    try {
+      const r = await fetch(SEPTA_URL, { cache: 'no-store' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      data = await r.json();
+    } catch {
+      data = await jsonp(SEPTA_URL);
+    }
+    return data.map(t => {
+      const late = Number(t.late);
+      const known = Number.isFinite(late) && late < 900;
+      return {
+        trainID: `SEPTA-${t.trainno}`,
+        trainNum: t.trainno,
+        routeName: `SEPTA ${t.line || ''}`.trim(),
+        origName: t.SOURCE,
+        destName: t.dest,
+        eventName: t.nextstop,
+        lat: t.lat,
+        lon: t.lon,
+        delay: known ? Math.max(late, 0) : 0,
+        statusMsg: !known ? 'Delay not reported' : late > 0 ? `${late} min late` : 'On time'
+      };
+    });
+  }
+
+  // Minimal reader for the binary format (GTFS-realtime) that MARC publishes.
+  function readFields(bytes) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const fields = {};
+    let i = 0;
+    const varint = () => {
+      let value = 0n, shift = 0n, b;
+      do {
+        b = bytes[i++];
+        value |= BigInt(b & 127) << shift;
+        shift += 7n;
+      } while (b & 128);
+      return value;
+    };
+    while (i < bytes.length) {
+      const tag = Number(varint());
+      const type = tag & 7;
+      let value;
+      if (type === 0) value = Number(BigInt.asIntN(64, varint()));
+      else if (type === 1) { i += 8; continue; }
+      else if (type === 2) { const n = Number(varint()); value = bytes.subarray(i, i + n); i += n; }
+      else if (type === 5) { value = view.getFloat32(i, true); i += 4; }
+      else throw new Error('Unreadable feed');
+      (fields[tag >> 3] ||= []).push(value);
+    }
+    return fields;
+  }
+
+  const sub = (fields, n) => fields?.[n] ? readFields(fields[n][0]) : null;
+  const str = (fields, n) => fields?.[n] ? new TextDecoder().decode(fields[n][0]) : '';
+
+  async function feedEntities(file) {
+    const r = await fetch(MARC_URL + file, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const feed = readFields(new Uint8Array(await r.arrayBuffer()));
+    return (feed[2] || []).map(readFields);
+  }
+
+  async function fetchMarc() {
+    const [positions, updates] = await Promise.all([
+      feedEntities('marc-vp.pb'),
+      feedEntities('marc-tu.pb').catch(() => [])
+    ]);
+
+    // Delay (in seconds) at each trip's next reported stop, when the feed includes one.
+    const delays = new Map();
+    for (const entity of updates) {
+      const update = sub(entity, 3);
+      const tripId = str(sub(update, 1), 1);
+      for (const raw of update?.[2] || []) {
+        const stop = readFields(raw);
+        const seconds = (sub(stop, 2) || sub(stop, 3))?.[1]?.[0];
+        if (seconds !== undefined) { delays.set(tripId, seconds); break; }
+      }
+    }
+
+    return positions.flatMap(entity => {
+      const vehicle = sub(entity, 4);
+      const position = sub(vehicle, 2);
+      if (!position) return [];
+      const trip = sub(vehicle, 1);
+      const info = sub(vehicle, 8);
+      const tripId = str(trip, 1);
+      const number = str(info, 2) || str(info, 1) || tripId;
+      const seconds = delays.get(tripId);
+      const late = seconds === undefined ? null : Math.max(Math.round(seconds / 60), 0);
+      return [{
+        trainID: `MARC-${number}`,
+        trainNum: number,
+        routeName: 'MARC',
+        lat: position[1]?.[0],
+        lon: position[2]?.[0],
+        velocity: position[5] ? position[5][0] * 2.237 : undefined,
+        updatedAt: vehicle[5] ? vehicle[5][0] * 1000 : undefined,
+        delay: late ?? 0,
+        statusMsg: late === null ? 'Delay not reported' : late ? `${late} min late` : 'On time'
+      }];
+    });
+  }
+
+  function combine() {
+    all = [...amtrak, ...commuter.SEPTA, ...commuter.MARC];
+    paint();
+    const note = document.getElementById('feedProblems');
+    note.textContent = feedProblems.size ? `Could not load: ${[...feedProblems].join(', ')}` : '';
+  }
+
+  function loadCommuter() {
+    for (const [name, get] of [['SEPTA', fetchSepta], ['MARC', fetchMarc]]) {
+      get()
+        .then(trains => { commuter[name] = trains; feedProblems.delete(name); })
+        .catch(err => { commuter[name] = []; feedProblems.add(name); console.warn(name, err); })
+        .finally(combine);
+    }
+  }
+
   async function load() {
+    loadCommuter();
     refreshEl.classList.add('loading');
     try {
       errorEl.style.display = 'none';
       const r = await fetch(API, { cache: 'no-store' });
       if (!r.ok) throw new Error('Feed returned HTTP ' + r.status);
       const data = await r.json();
-      all = Object.values(data).flat().filter(t =>
+      amtrak = Object.values(data).flat().filter(t =>
         t &&
         t.trainState === 'Active' &&
         t.provider !== 'Via' &&
@@ -1432,7 +1585,7 @@
         t.providerShort !== 'BLNE'
       );
       lastFetch = Date.now();
-      paint();
+      combine();
     } catch (err) {
       errorEl.textContent = `Live feed unavailable: ${err.message}. Retrying automatically.`;
       errorEl.style.display = 'block';
