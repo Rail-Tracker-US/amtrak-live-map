@@ -498,28 +498,41 @@
   .rows.counts .row strong { width: auto; margin-right: 4px; font-size: 14px; }
   .rows.counts .dot { width: 8px; height: 8px; margin-right: 6px; }
 
-  /* Commuter trains: rounded pill with a letter tag. Amtrak stays square. */
-  .trainicon.septa, .trainicon.marc { border-radius: 999px; padding-left: 3px; }
-  .trainicon.septa::before, .trainicon.marc::before {
-    display: inline-flex;
+  /* Railroad switches */
+  .railroads label {
+    display: flex;
     align-items: center;
-    justify-content: center;
+    justify-content: space-between;
+    padding: 7px 2px;
+    font-size: 13.5px;
+    cursor: pointer;
+  }
+  .railroads label + label { border-top: 1px solid var(--border); }
+  .railroads input {
+    appearance: none;
+    position: relative;
+    width: 34px;
+    height: 20px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--border-strong);
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  .railroads input::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
     width: 14px;
     height: 14px;
-    margin-right: 4px;
     border-radius: 50%;
-    background: #101214;
-    color: #fff;
-    font-size: 9.5px;
+    background: #fff;
+    transition: transform 0.15s ease;
   }
-  .trainicon.septa::before { content: "S"; }
-  .trainicon.marc::before { content: "M"; }
-
-  /* Railroad toggles */
-  .railroads label { display: flex; align-items: center; gap: 9px; padding: 4px 2px; font-size: 13px; cursor: pointer; }
-  .railroads input { margin: 0; accent-color: var(--accent); }
-  .railroads span:last-child { margin-left: auto; }
-  .railroads .trainicon { pointer-events: none; box-shadow: none; min-width: 42px; }
+  .railroads input:checked { background: var(--accent); }
+  .railroads input:checked::after { transform: translateX(14px); }
+  .railroads input:focus-visible { outline: 2px solid var(--accent-hover); outline-offset: 2px; }
 
   /* Most delayed trains */
   .latest button {
@@ -1001,11 +1014,11 @@
     </section>
 
     <section class="card">
-      <h2>Railroads</h2>
+      <h2>Toggle railroads</h2>
       <div id="railroads" class="railroads">
-        <label><input type="checkbox" value="Amtrak" checked>Amtrak<span class="trainicon ">#</span></label>
-        <label><input type="checkbox" value="SEPTA" checked>SEPTA<span class="trainicon septa">#</span></label>
-        <label><input type="checkbox" value="MARC" checked>MARC<span class="trainicon marc">#</span></label>
+        <label><span>Amtrak</span><input type="checkbox" value="Amtrak" checked></label>
+        <label><span>SEPTA</span><input type="checkbox" value="SEPTA" checked></label>
+        <label><span>MARC</span><input type="checkbox" value="MARC" checked></label>
       </div>
     </section>
   </aside>
@@ -1338,7 +1351,7 @@
     const d = delayMinutes(t);
     return `
       <button type="button" data-key="${esc(trainKey(t))}">
-        <span class="trainicon ${category(t)} ${agencyClass(t)}">${esc(t.trainNumRaw || t.trainNum || '?')}</span>
+        <span class="trainicon ${category(t)}">${esc(t.trainNumRaw || t.trainNum || '?')}</span>
         <span class="name">${esc(t.routeName || 'Amtrak')}</span>
         <span class="mins">${d ? duration(d) : 'On time'}</span>
       </button>`;
@@ -1407,7 +1420,7 @@
 
       const icon = L.divIcon({
         className: '',
-        html: `<span class="trainicon ${cl} ${agencyClass(t)}">${esc(label)}</span>`,
+        html: `<span class="trainicon ${cl}">${esc(label)}</span>`,
         iconSize: null,
         iconAnchor: [15, 13]
       });
@@ -1597,10 +1610,6 @@
   function syncRailLines() {
     if (hidden.has('Amtrak')) map.removeLayer(railLayer);
     else if (!map.hasLayer(railLayer)) railLayer.addTo(map);
-  }
-
-  function agencyClass(t) {
-    return String(t.agency || '').toLowerCase();
   }
 
   document.querySelectorAll('#railroads input').forEach(box => {
