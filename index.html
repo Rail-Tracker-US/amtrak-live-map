@@ -489,6 +489,15 @@
     font-size: 13px;
   }
 
+  /* Compact summary */
+  .card .updated { margin-bottom: 6px; }
+  .card .totals { padding: 5px 2px; margin-bottom: 4px; border-bottom: 0; }
+  .card .totals strong { font-size: 20px; }
+  .rows.counts { flex-direction: row; justify-content: space-between; flex-wrap: wrap; gap: 4px 6px; }
+  .rows.counts .row { min-height: 0; padding: 0 2px; font-size: 12px; white-space: nowrap; }
+  .rows.counts .row strong { width: auto; margin-right: 4px; font-size: 14px; }
+  .rows.counts .dot { width: 8px; height: 8px; margin-right: 6px; }
+
   /* Most delayed trains */
   .latest button {
     display: flex;
@@ -956,29 +965,23 @@
       <h2>Quick Look: <span class="brand">All trains</span></h2>
       <div id="updated" class="updated">Connecting to live feed…</div>
       <div class="totals"><strong id="active">—</strong><span>Active trains</span></div>
-      <div class="rows">
-        <div class="row"><strong id="ontime">—</strong><i class="dot"></i>On time</div>
-        <div class="row"><strong id="late">—</strong><i class="dot late"></i>Late</div>
-        <div class="row"><strong id="very">—</strong><i class="dot very"></i>Very late</div>
+      <div class="rows counts">
+        <div class="row"><i class="dot"></i><strong id="ontime">—</strong>On time</div>
+        <div class="row"><i class="dot late"></i><strong id="late">—</strong>Late</div>
+        <div class="row"><i class="dot very"></i><strong id="very">—</strong>1h+</div>
       </div>
     </section>
 
     <section class="card">
       <h2>Latest trains</h2>
       <div id="latest" class="rows latest"></div>
-      <div id="feedStatus" class="feednote"></div>
-      <div class="feednote">Amtrak data is from Amtraker; commuter data is from SEPTA and MARC (MDOT MTA). Refreshes every 30 seconds; positions depend on Amtrak’s latest report.</div>
-      <a class="service" href="https://www.amtrak.com/track-your-train.html" target="_blank" rel="noopener">
-        <span>Official Amtrak tracker</span>
-        <span aria-hidden="true">↗</span>
-      </a>
     </section>
   </aside>
 
   <main class="mapbox">
     <div id="map"></div>
     <div class="error" id="error" role="alert"></div>
-    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Tracks: <a href="https://www.bts.gov" target="_blank" rel="noopener">US DOT BTS</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Commuter: SEPTA, MDOT MTA · Tracks: <a href="https://www.bts.gov" target="_blank" rel="noopener">US DOT BTS</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
   </main>
 </div>
 
@@ -1222,7 +1225,6 @@
   const trackRenderer = L.canvas({ padding: 0.5 });
   let tracks = null;
   let drawnKey = '';
-  let trackState = 'loading';
 
   async function loadTracks() {
     try {
@@ -1238,13 +1240,9 @@
       }
       if (!features.length) throw new Error('Track data was empty');
       tracks = features;
-      trackState = 'loaded';
-      showFeedStatus();
       drawRoutes();
     } catch (err) {
       console.warn('Track data unavailable, retrying', err);
-      trackState = 'could not load, retrying';
-      showFeedStatus();
       setTimeout(loadTracks, 20000);
     }
   }
@@ -1555,24 +1553,16 @@
     });
   }
 
-  const feedState = { SEPTA: 'loading', MARC: 'loading' };
-
-  function showFeedStatus() {
-    document.getElementById('feedStatus').textContent =
-      `SEPTA: ${feedState.SEPTA} · MARC: ${feedState.MARC} · Route lines: ${trackState}`;
-  }
-
   function combine() {
     all = [...amtrak, ...commuter.SEPTA, ...commuter.MARC];
     paint();
-    showFeedStatus();
   }
 
   function loadCommuter() {
     for (const [name, get] of [['SEPTA', fetchSepta], ['MARC', fetchMarc]]) {
       get()
-        .then(trains => { commuter[name] = trains; feedState[name] = `${trains.length} trains`; })
-        .catch(err => { commuter[name] = []; feedState[name] = 'could not load'; console.warn(name, err); })
+        .then(trains => { commuter[name] = trains; })
+        .catch(err => { commuter[name] = []; console.warn(name, err); })
         .finally(combine);
     }
   }
