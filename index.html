@@ -550,6 +550,9 @@
     text-align: left;
     cursor: pointer;
   }
+  /* Room for five rows, so the box never changes size. */
+  #latest { min-height: 168px; }
+  .latest button { height: 32px; flex-shrink: 0; }
   .latest button:hover,
   .latest button:focus-visible { background: var(--surface-hover); }
   .latest .trainicon { min-width: 42px; box-shadow: none; }
@@ -1341,10 +1344,14 @@
 
   function drawLatest() {
     const top = all
-      .filter(t => hasPosition(t) && delayMinutes(t) >= 10)
-      .sort((a, b) => delayMinutes(b) - delayMinutes(a))
+      .filter(hasPosition)
+      .sort((a, b) => delayMinutes(b) - delayMinutes(a) || unknownDelay(a) - unknownDelay(b))
       .slice(0, 5);
-    latestEl.innerHTML = top.map(trainRow).join('') || '<p>No trains 10 or more minutes late.</p>';
+    latestEl.innerHTML = top.map(trainRow).join('') || '<p>No trains to show right now.</p>';
+  }
+
+  function unknownDelay(t) {
+    return t.statusMsg === 'Delay not reported' ? 1 : 0;
   }
 
   function trainRow(t) {
@@ -1353,7 +1360,7 @@
       <button type="button" data-key="${esc(trainKey(t))}">
         <span class="trainicon ${category(t)}">${esc(t.trainNumRaw || t.trainNum || '?')}</span>
         <span class="name">${esc(t.routeName || 'Amtrak')}</span>
-        <span class="mins">${d ? duration(d) : 'On time'}</span>
+        <span class="mins">${d ? duration(d) : unknownDelay(t) ? 'No report' : 'On time'}</span>
       </button>`;
   }
 
