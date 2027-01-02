@@ -1450,6 +1450,7 @@
         <div class="pop-badge ${c}">${esc(statusText)}</div>
         <div class="pop-grid">
           <span class="pop-label">Next stop</span><span class="pop-val">${esc(next)}</span>
+          <span class="pop-label">Consist</span><span class="pop-val">${esc(t.consist || 'Not reported')}</span>
           <span class="pop-label">Speed</span><span class="pop-val">${esc(speedText)}</span>
           <span class="pop-label">Updated</span><span class="pop-val">${esc(updatedText)}</span>
         </div>
@@ -1527,6 +1528,7 @@
       const known = Number.isFinite(late) && late < 900;
       return {
         agency: 'SEPTA',
+        consist: String(t.consist || '').split(',').map(c => c.trim()).filter(Boolean).join(', '),
         trainID: `SEPTA-${t.trainno}`,
         trainNum: t.trainno,
         routeName: `SEPTA ${t.line || ''}`.trim(),
