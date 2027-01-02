@@ -498,6 +498,29 @@
   .rows.counts .row strong { width: auto; margin-right: 4px; font-size: 14px; }
   .rows.counts .dot { width: 8px; height: 8px; margin-right: 6px; }
 
+  /* Commuter trains: rounded pill with a letter tag. Amtrak stays square. */
+  .trainicon.septa, .trainicon.marc { border-radius: 999px; padding-left: 3px; }
+  .trainicon.septa::before, .trainicon.marc::before {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 14px;
+    height: 14px;
+    margin-right: 4px;
+    border-radius: 50%;
+    background: #101214;
+    color: #fff;
+    font-size: 9.5px;
+  }
+  .trainicon.septa::before { content: "S"; }
+  .trainicon.marc::before { content: "M"; }
+
+  /* Railroad toggles */
+  .railroads label { display: flex; align-items: center; gap: 9px; padding: 4px 2px; font-size: 13px; cursor: pointer; }
+  .railroads input { margin: 0; accent-color: var(--accent); }
+  .railroads span:last-child { margin-left: auto; }
+  .railroads .trainicon { pointer-events: none; box-shadow: none; min-width: 42px; }
+
   /* Most delayed trains */
   .latest button {
     display: flex;
@@ -976,6 +999,15 @@
       <h2>Latest trains</h2>
       <div id="latest" class="rows latest"></div>
     </section>
+
+    <section class="card">
+      <h2>Railroads</h2>
+      <div id="railroads" class="railroads">
+        <label><input type="checkbox" value="Amtrak" checked>Amtrak<span class="trainicon ">#</span></label>
+        <label><input type="checkbox" value="SEPTA" checked>SEPTA<span class="trainicon septa">#</span></label>
+        <label><input type="checkbox" value="MARC" checked>MARC<span class="trainicon marc">#</span></label>
+      </div>
+    </section>
   </aside>
 
   <main class="mapbox">
@@ -1306,7 +1338,7 @@
     const d = delayMinutes(t);
     return `
       <button type="button" data-key="${esc(trainKey(t))}">
-        <span class="trainicon ${category(t)}">${esc(t.trainNumRaw || t.trainNum || '?')}</span>
+        <span class="trainicon ${category(t)} ${agencyClass(t)}">${esc(t.trainNumRaw || t.trainNum || '?')}</span>
         <span class="name">${esc(t.routeName || 'Amtrak')}</span>
         <span class="mins">${d ? duration(d) : 'On time'}</span>
       </button>`;
@@ -1375,7 +1407,7 @@
 
       const icon = L.divIcon({
         className: '',
-        html: `<span class="trainicon ${cl}">${esc(label)}</span>`,
+        html: `<span class="trainicon ${cl} ${agencyClass(t)}">${esc(label)}</span>`,
         iconSize: null,
         iconAnchor: [15, 13]
       });
@@ -1459,6 +1491,7 @@
       const late = Number(t.late);
       const known = Number.isFinite(late) && late < 900;
       return {
+        agency: 'SEPTA',
         trainID: `SEPTA-${t.trainno}`,
         trainNum: t.trainno,
         routeName: `SEPTA ${t.line || ''}`.trim(),
@@ -1540,6 +1573,7 @@
       const seconds = delays.get(tripId);
       const late = seconds === undefined ? null : Math.max(Math.round(seconds / 60), 0);
       return [{
+        agency: 'MARC',
         trainID: `MARC-${number}`,
         trainNum: number,
         routeName: 'MARC',
@@ -1553,8 +1587,36 @@
     });
   }
 
+  const HIDDEN_KEY = 'rail-map-hidden';
+  const hidden = new Set();
+  try {
+    JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]').forEach(name => hidden.add(name));
+  } catch {}
+
+  // The blue route lines are Amtrak's, so they follow the Amtrak switch.
+  function syncRailLines() {
+    if (hidden.has('Amtrak')) map.removeLayer(railLayer);
+    else if (!map.hasLayer(railLayer)) railLayer.addTo(map);
+  }
+
+  function agencyClass(t) {
+    return String(t.agency || '').toLowerCase();
+  }
+
+  document.querySelectorAll('#railroads input').forEach(box => {
+    box.checked = !hidden.has(box.value);
+    box.addEventListener('change', () => {
+      if (box.checked) hidden.delete(box.value);
+      else hidden.add(box.value);
+      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch {}
+      syncRailLines();
+      combine();
+    });
+  });
+  syncRailLines();
+
   function combine() {
-    all = [...amtrak, ...commuter.SEPTA, ...commuter.MARC];
+    all = [...amtrak, ...commuter.SEPTA, ...commuter.MARC].filter(t => !hidden.has(t.agency || 'Amtrak'));
     paint();
   }
 
