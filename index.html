@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark light">
-<title>Amtrak Live Train Map</title>
+<meta name="color-scheme" content="dark">
+<title>Rail Tracker US</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" integrity="sha256-qx5w1Z7EBGW65+cDDaLzzPKBM/1QLmK9WY7vut/XpzI=" crossorigin="">
 <style>
@@ -59,58 +59,6 @@
     --pill-very-bg: #ef4444;
     --pill-very-fg: #1c0303;
     --pill-very-border: #5f1414;
-  }
-
-  [data-theme="light"] {
-    color-scheme: light;
-    --bg: #edf1f3;
-    --header-bg: #155c7d;
-    --header-border: #114c68;
-    --sidebar-bg: #f6f8f9;
-    --sidebar-border: #d5dde2;
-    --surface: #ffffff;
-    --surface-elevated: #ffffff;
-    --surface-hover: #f1f5f7;
-    --surface-inset: #f1f5f7;
-    --search-bg: #0e4661;
-    --border: #dce3e8;
-    --border-strong: #b9c7d0;
-    --text: #152129;
-    --text-muted: #4b606e;
-    --text-dim: #647987;
-    --accent: #0284c7;
-    --accent-hover: #0369a1;
-    --accent-soft: rgba(2, 132, 199, 0.12);
-    --header-text: #ffffff;
-    --live-bg: rgba(255, 255, 255, 0.14);
-    --live-border: rgba(255, 255, 255, 0.35);
-    --live-text: #e8fff0;
-    --live-dot: #4ade80;
-    --map-bg: #dbe3e5;
-    --shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.08);
-    --shadow-md: 0 10px 26px rgba(15, 23, 42, 0.16);
-    --scrollbar-thumb: #bcc8d0;
-    --scrollbar-thumb-hover: #97a8b3;
-    --attribution-bg: rgba(255, 255, 255, 0.9);
-    --attribution-border: rgba(15, 23, 42, 0.14);
-    --attribution-text: #334155;
-    --error-bg: #fff3d6;
-    --error-border: #d97706;
-    --error-text: #78350f;
-    --popup-divider: rgba(15, 23, 42, 0.1);
-    --route-line: #0284c7;
-    --dot-on: #16a34a;
-    --dot-late: #eab308;
-    --dot-very: #dc2626;
-    --pill-on-bg: #16c665;
-    --pill-on-fg: #052312;
-    --pill-on-border: #0b2618;
-    --pill-late-bg: #ffc400;
-    --pill-late-fg: #1a1200;
-    --pill-late-border: #5c4300;
-    --pill-very-bg: #ef3b16;
-    --pill-very-fg: #1c0303;
-    --pill-very-border: #661303;
   }
 
   * { box-sizing: border-box; }
@@ -233,9 +181,6 @@
     transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
   }
 
-  [data-theme="light"] .search {
-    border-color: rgba(255, 255, 255, 0.3);
-  }
 
   .search::placeholder {
     color: rgba(214, 226, 234, 0.6);
@@ -286,9 +231,6 @@
     transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
   }
 
-  [data-theme="light"] .icon-btn {
-    border-color: rgba(255, 255, 255, 0.25);
-  }
 
   .icon-btn:hover {
     background: rgba(255, 255, 255, 0.09);
@@ -314,8 +256,6 @@
     to { transform: rotate(360deg); }
   }
 
-  [data-theme="dark"] .icon-moon { display: none; }
-  [data-theme="light"] .icon-sun { display: none; }
 
   /* Layout */
   .layout {
@@ -782,9 +722,6 @@
     color: #f87171;
     border-color: rgba(239, 68, 68, 0.35);
   }
-  [data-theme="light"] .pop-badge.on { color: #15803d; }
-  [data-theme="light"] .pop-badge.late { color: #a16207; }
-  [data-theme="light"] .pop-badge.very { color: #b91c1c; }
 
   .pop-grid {
     display: grid;
@@ -969,7 +906,7 @@
 </head>
 <body>
 <header class="bar">
-  <div class="title">Intercity Rail Map</div>
+  <div class="title">Rail Tracker US</div>
   <span class="live">LIVE</span>
   <div class="spacer"></div>
   <div class="search-wrap">
@@ -981,15 +918,6 @@
     <button id="searchClear" class="search-clear" type="button" title="Clear search" aria-label="Clear search">×</button>
     <div id="results" class="latest results" hidden></div>
   </div>
-  <button id="themeToggle" class="icon-btn" type="button" title="Toggle light or dark mode" aria-label="Toggle light or dark mode">
-    <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="4"></circle>
-      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
-    </svg>
-    <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-    </svg>
-  </button>
   <button id="refresh" class="icon-btn" type="button" title="Refresh now" aria-label="Refresh train data now">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <path d="M21 12a9 9 0 1 1-2.64-6.36L21 8"></path>
@@ -1022,6 +950,9 @@
         <label><span>Amtrak</span><input type="checkbox" value="Amtrak" checked></label>
         <label><span>SEPTA</span><input type="checkbox" value="SEPTA" checked></label>
         <label><span>MARC</span><input type="checkbox" value="MARC" checked></label>
+        <label><span>LIRR</span><input type="checkbox" value="LIRR" checked></label>
+        <label><span>Metro-North</span><input type="checkbox" value="Metro-North" checked></label>
+        <label><span>MBTA</span><input type="checkbox" value="MBTA" checked></label>
       </div>
     </section>
   </aside>
@@ -1029,7 +960,7 @@
   <main class="mapbox">
     <div id="map"></div>
     <div class="error" id="error" role="alert"></div>
-    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Commuter: SEPTA, MDOT MTA · Tracks: <a href="https://www.bts.gov" target="_blank" rel="noopener">US DOT BTS</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Commuter: SEPTA, MDOT MTA, MTA, MBTA · Tracks: <a href="https://www.bts.gov" target="_blank" rel="noopener">US DOT BTS</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
   </main>
 </div>
 
@@ -1039,13 +970,11 @@
 <script>
 (() => {
   const API = 'https://api.amtraker.com/v3/trains';
-  const THEME_KEY = 'amtrak-map-theme';
 
   const root = document.documentElement;
   const searchEl = document.getElementById('search');
   const searchClearEl = document.getElementById('searchClear');
   const refreshEl = document.getElementById('refresh');
-  const themeToggleEl = document.getElementById('themeToggle');
   const errorEl = document.getElementById('error');
   const updatedEl = document.getElementById('updated');
 
@@ -1057,11 +986,6 @@
       land: '#0b0c0d', water: '#040506', state: '#6b737a', country: '#8d969e',
       highway: '#1a1d20', road: '#15171a', street: '#121416',
       label: '#aab2b8', halo: '#0b0c0d'
-    },
-    light: {
-      land: '#f4f5f3', water: '#c9dbe3', state: '#9aa5ad', country: '#6f7b84',
-      highway: '#c3c9cd', road: '#d6dadd', street: '#e3e6e8',
-      label: '#3f4c55', halo: '#f4f5f3'
     }
   };
 
@@ -1147,7 +1071,7 @@
     if (basemap && map.hasLayer(basemap)) {
       try { map.removeLayer(basemap); } catch {}
     }
-    const service = currentTheme === 'dark' ? 'Canvas/World_Dark_Gray_Base' : 'Canvas/World_Light_Gray_Base';
+    const service = 'Canvas/World_Dark_Gray_Base';
     basemap = L.tileLayer(
       `https://services.arcgisonline.com/ArcGIS/rest/services/${service}/MapServer/tile/{z}/{y}/{x}`,
       { maxZoom: 16 }
@@ -1161,27 +1085,6 @@
   let lastFetch = 0;
   let openTrainKey = null;
   let currentTheme = 'dark';
-
-  try {
-    const saved = localStorage.getItem(THEME_KEY);
-    if (saved === 'light' || saved === 'dark') currentTheme = saved;
-  } catch {}
-
-  function applyTheme(theme) {
-    currentTheme = theme === 'light' ? 'light' : 'dark';
-    root.setAttribute('data-theme', currentTheme);
-
-    syncBasemap();
-
-    themeToggleEl.title = currentTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
-    themeToggleEl.setAttribute('aria-label', themeToggleEl.title);
-
-    try {
-      localStorage.setItem(THEME_KEY, currentTheme);
-    } catch {}
-
-    if (all.length || tracks) drawRoutes();
-  }
 
   function currentQuery() {
     return searchEl.value.trim().toLowerCase();
@@ -1295,6 +1198,35 @@
     }
   }
 
+  // Commuter track shapes from the BTS National Transit Map, Virginia to New Hampshire.
+  const COMMUTER_TRACKS_URL = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_National_Transit_Map_Routes/FeatureServer/0/query' +
+    `?where=${encodeURIComponent("route_type='2'")}&geometry=-79,38.2,-69.8,43&geometryType=esriGeometryEnvelope&inSR=4326` +
+    '&outFields=route_id&outSR=4326&geometryPrecision=5&maxAllowableOffset=0.0001&f=geojson';
+
+  async function loadCommuterTracks() {
+    try {
+      const features = [];
+      let more = true;
+      while (more) {
+        const r = await fetch(`${COMMUTER_TRACKS_URL}&resultOffset=${features.length}`);
+        if (!r.ok) throw new Error('Track data returned HTTP ' + r.status);
+        const data = await r.json();
+        if (!data.features) throw new Error('Track data was not readable');
+        features.push(...data.features);
+        more = data.features.length > 0 && Boolean(data.exceededTransferLimit || data.properties?.exceededTransferLimit);
+      }
+      if (!features.length) throw new Error('Track data was empty');
+      L.geoJSON(features, {
+        style: { color: '#0f628a', weight: 2, opacity: 0.75 },
+        renderer: trackRenderer,
+        interactive: false
+      }).addTo(map);
+    } catch (err) {
+      console.warn('Commuter track data unavailable, retrying', err);
+      setTimeout(loadCommuterTracks, 20000);
+    }
+  }
+
   function drawRoutes() {
     const style = {
       color: currentTheme === 'dark' ? '#0f628a' : '#0284c7',
@@ -1316,7 +1248,7 @@
     // Backup until the track data arrives: straight lines between stations.
     railLayer.clearLayers();
     const routes = new Map();
-    for (const t of all) {
+    for (const t of amtrak) {
       const pts = (Array.isArray(t.stations) ? t.stations : [])
         .map(s => [Number(s.lat ?? s.latitude), Number(s.lon ?? s.lng ?? s.longitude)])
         .filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a) <= 90 && Math.abs(b) <= 180);
@@ -1475,9 +1407,11 @@
 
   // ---- Commuter trains (SEPTA and MARC) ----
   const SEPTA_URL = 'https://www3.septa.org/api/TrainView/index.php';
-  const MARC_URL = 'https://marc-relay.vincent-connor-ireland.workers.dev/';
+  const RELAY_URL = 'https://marc-relay.vincent-connor-ireland.workers.dev/';
+  const MTA_URL = 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/';
+  const MBTA_URL = 'https://api-v3.mbta.com/';
   let amtrak = [];
-  const commuter = { SEPTA: [], MARC: [] };
+  const commuter = { SEPTA: [], MARC: [], LIRR: [], 'Metro-North': [], MBTA: [] };
 
   // Some feeds refuse a normal request from a web page; a script tag (JSONP) is the other way in.
   function jsonp(url) {
@@ -1557,19 +1491,37 @@
   const sub = (fields, n) => fields?.[n] ? readFields(fields[n][0]) : null;
   const str = (fields, n) => fields?.[n] ? new TextDecoder().decode(fields[n][0]) : '';
 
-  async function feedEntities(file) {
-    const r = await fetch(MARC_URL + file, { cache: 'no-store' });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    const feed = readFields(new Uint8Array(await r.arrayBuffer()));
-    return (feed[2] || []).map(readFields);
+  // Tries each address in turn, so a feed that blocks web pages can go through the relay.
+  async function feedEntities(...urls) {
+    let failure;
+    for (const url of urls) {
+      try {
+        const r = await fetch(url, { cache: 'no-store' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const feed = readFields(new Uint8Array(await r.arrayBuffer()));
+        return (feed[2] || []).map(readFields);
+      } catch (err) {
+        failure = err;
+      }
+    }
+    throw failure;
   }
 
   async function fetchMarc() {
     const [positions, updates] = await Promise.all([
-      feedEntities('marc-vp.pb'),
-      feedEntities('marc-tu.pb').catch(() => [])
+      feedEntities(RELAY_URL + 'marc-vp.pb'),
+      feedEntities(RELAY_URL + 'marc-tu.pb').catch(() => [])
     ]);
+    return gtfsTrains('MARC', positions, updates);
+  }
 
+  // LIRR and Metro-North publish positions and delays together in one feed.
+  async function fetchMta(agency, path) {
+    const feed = await feedEntities(MTA_URL + path.replace('/', '%2F'), RELAY_URL + path.split('/')[0]);
+    return gtfsTrains(agency, feed, feed);
+  }
+
+  function gtfsTrains(agency, positions, updates) {
     // Delay (in seconds) at each trip's next reported stop, when the feed includes one.
     const delays = new Map();
     for (const entity of updates) {
@@ -1589,14 +1541,14 @@
       const trip = sub(vehicle, 1);
       const info = sub(vehicle, 8);
       const tripId = str(trip, 1);
-      const number = str(info, 2) || str(info, 1) || tripId;
+      const number = str(info, 2) || str(info, 1) || str(entity, 1) || tripId;
       const seconds = delays.get(tripId);
       const late = seconds === undefined ? null : Math.max(Math.round(seconds / 60), 0);
       return [{
-        agency: 'MARC',
-        trainID: `MARC-${number}`,
+        agency,
+        trainID: `${agency}-${number}`,
         trainNum: number,
-        routeName: 'MARC',
+        routeName: agency,
         lat: position[1]?.[0],
         lon: position[2]?.[0],
         velocity: position[5] ? position[5][0] * 2.237 : undefined,
@@ -1613,31 +1565,79 @@
     JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]').forEach(name => hidden.add(name));
   } catch {}
 
-  // The blue route lines are Amtrak's, so they follow the Amtrak switch.
-  function syncRailLines() {
-    if (hidden.has('Amtrak')) map.removeLayer(railLayer);
-    else if (!map.hasLayer(railLayer)) railLayer.addTo(map);
-  }
-
   document.querySelectorAll('#railroads input').forEach(box => {
     box.checked = !hidden.has(box.value);
     box.addEventListener('change', () => {
       if (box.checked) hidden.delete(box.value);
       else hidden.add(box.value);
       try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch {}
-      syncRailLines();
       combine();
     });
   });
-  syncRailLines();
+
+  async function mbtaJson(path) {
+    const r = await fetch(MBTA_URL + path, { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.json();
+  }
+
+  async function fetchMbta() {
+    const vehicles = await mbtaJson('vehicles?filter[route_type]=2&include=trip');
+    const trips = new Map((vehicles.included || []).map(x => [x.id, x.attributes]));
+    const tripIds = vehicles.data.map(v => v.relationships.trip?.data?.id).filter(Boolean);
+    const delays = new Map();
+    if (tripIds.length) {
+      try {
+        const predictions = await mbtaJson(`predictions?filter[trip]=${tripIds.join(',')}&include=schedule&sort=stop_sequence`);
+        const schedules = new Map((predictions.included || []).map(x => [x.id, x.attributes]));
+        for (const p of predictions.data) {
+          const id = p.relationships.trip?.data?.id;
+          const plan = schedules.get(p.relationships.schedule?.data?.id);
+          if (!plan || delays.has(id)) continue;
+          const key = p.attributes.arrival_time && plan.arrival_time ? 'arrival_time' : 'departure_time';
+          const minutes = Math.round((Date.parse(p.attributes[key]) - Date.parse(plan[key])) / 60000);
+          if (Number.isFinite(minutes)) delays.set(id, Math.max(minutes, 0));
+        }
+      } catch (err) {
+        console.warn('MBTA delays unavailable', err);
+      }
+    }
+    return vehicles.data.map(v => {
+      const a = v.attributes;
+      const tripId = v.relationships.trip?.data?.id;
+      const trip = trips.get(tripId);
+      const number = trip?.name || a.label || v.id;
+      const late = delays.get(tripId);
+      const line = String(v.relationships.route?.data?.id || '').replace('CR-', '');
+      return {
+        agency: 'MBTA',
+        trainID: `MBTA-${v.id}`,
+        trainNum: number,
+        routeName: `MBTA ${line}`.trim(),
+        destName: trip?.headsign,
+        lat: a.latitude,
+        lon: a.longitude,
+        velocity: a.speed == null ? undefined : a.speed * 2.237,
+        updatedAt: a.updated_at,
+        delay: late ?? 0,
+        statusMsg: late === undefined ? 'Delay not reported' : late ? `${late} min late` : 'On time'
+      };
+    });
+  }
 
   function combine() {
-    all = [...amtrak, ...commuter.SEPTA, ...commuter.MARC].filter(t => !hidden.has(t.agency || 'Amtrak'));
+    all = [...amtrak, ...Object.values(commuter).flat()].filter(t => !hidden.has(t.agency || 'Amtrak'));
     paint();
   }
 
   function loadCommuter() {
-    for (const [name, get] of [['SEPTA', fetchSepta], ['MARC', fetchMarc]]) {
+    for (const [name, get] of [
+      ['SEPTA', fetchSepta],
+      ['MARC', fetchMarc],
+      ['LIRR', () => fetchMta('LIRR', 'lirr/gtfs-lirr')],
+      ['Metro-North', () => fetchMta('Metro-North', 'mnr/gtfs-mnr')],
+      ['MBTA', fetchMbta]
+    ]) {
       get()
         .then(trains => { commuter[name] = trains; })
         .catch(err => { commuter[name] = []; console.warn(name, err); })
@@ -1673,11 +1673,8 @@
     }
   }
 
-  applyTheme(currentTheme);
+  syncBasemap();
 
-  themeToggleEl.addEventListener('click', () => {
-    applyTheme(currentTheme === 'dark' ? 'light' : 'dark');
-  });
   searchEl.addEventListener('input', showResults);
   searchEl.addEventListener('focus', showResults);
   searchEl.addEventListener('keydown', e => {
@@ -1699,6 +1696,7 @@
 
   load();
   loadTracks();
+  loadCommuterTracks();
   loadStations();
   setInterval(load, 30000);
 })();
