@@ -522,6 +522,18 @@
   }
   .results[hidden] { display: none; }
 
+  .leaflet-tooltip.station-code {
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    color: #9fb3c0;
+    font-size: 10.5px;
+    font-weight: 600;
+    text-shadow: 0 0 3px #000, 0 0 3px #000;
+  }
+  .leaflet-tooltip.station-code::before { display: none; }
+
   /* Map */
   .mapbox {
     position: relative;
@@ -950,6 +962,7 @@
         <label><span>Amtrak</span><input type="checkbox" value="Amtrak" checked></label>
         <label><span>SEPTA</span><input type="checkbox" value="SEPTA" checked></label>
         <label><span>MARC</span><input type="checkbox" value="MARC" checked></label>
+        <label><span>VRE</span><input type="checkbox" value="VRE" checked></label>
         <label><span>LIRR</span><input type="checkbox" value="LIRR" checked></label>
         <label><span>Metro-North</span><input type="checkbox" value="Metro-North" checked></label>
         <label><span>MBTA</span><input type="checkbox" value="MBTA" checked></label>
@@ -960,7 +973,7 @@
   <main class="mapbox">
     <div id="map"></div>
     <div class="error" id="error" role="alert"></div>
-    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Commuter: SEPTA, MDOT MTA, MTA, MBTA · Tracks: <a href="https://www.bts.gov" target="_blank" rel="noopener">US DOT BTS</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
+    <div class="attribution">Live train data: <a href="https://amtraker.com" target="_blank" rel="noopener">Amtraker</a> · Commuter: SEPTA, MDOT MTA, VRE, MTA, MBTA · Tracks: <a href="https://www.bts.gov" target="_blank" rel="noopener">US DOT BTS</a> · Map: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">© OpenMapTiles</a> · Data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></div>
   </main>
 </div>
 
@@ -1227,6 +1240,61 @@
     }
   }
 
+  // Amtrak rail stations from US DOT / BTS. Dots always show; codes appear when zoomed in.
+  const STATIONS_URL = 'https://services.arcgis.com/xOi1kZaI0eWDREZv/ArcGIS/rest/services/NTAD_Amtrak_Stations/FeatureServer/0/query' +
+    '?where=1%3D1&outFields=Code,StnType,StaType&outSR=4326&f=geojson';
+  const LABEL_ZOOM = 8;
+  const stationPane = map.createPane('stations');
+  stationPane.style.zIndex = 450;
+  stationPane.style.pointerEvents = 'none';
+  const dotRenderer = L.canvas({ pane: 'stations', padding: 0.5 });
+  const dotLayer = L.layerGroup().addTo(map);
+  const codeLayer = L.layerGroup().addTo(map);
+  let railStations = [];
+
+  function drawStationCodes() {
+    codeLayer.clearLayers();
+    if (map.getZoom() < LABEL_ZOOM) return;
+    const view = map.getBounds().pad(0.1);
+    for (const st of railStations) {
+      if (!view.contains(st.at)) continue;
+      L.tooltip({ permanent: true, direction: 'right', offset: [4, 0], className: 'station-code', pane: 'stations' })
+        .setLatLng(st.at).setContent(esc(st.code)).addTo(codeLayer);
+    }
+  }
+
+  async function loadRailStations() {
+    try {
+      const features = [];
+      let more = true;
+      while (more) {
+        const r = await fetch(`${STATIONS_URL}&resultOffset=${features.length}`);
+        if (!r.ok) throw new Error('Station data returned HTTP ' + r.status);
+        const data = await r.json();
+        if (!data.features) throw new Error('Station data was not readable');
+        features.push(...data.features);
+        more = data.features.length > 0 && Boolean(data.exceededTransferLimit || data.properties?.exceededTransferLimit);
+      }
+      if (!features.length) throw new Error('Station data was empty');
+      railStations = features
+        .filter(f => f.geometry && f.properties?.Code && !/bus/i.test(`${f.properties.StnType} ${f.properties.StaType}`))
+        .map(f => ({ code: f.properties.Code, at: L.latLng(f.geometry.coordinates[1], f.geometry.coordinates[0]) }));
+      dotLayer.clearLayers();
+      for (const st of railStations) {
+        L.circleMarker(st.at, {
+          renderer: dotRenderer, radius: 2.5, weight: 1,
+          color: '#5fb8e0', fillColor: '#0b0c0d', fillOpacity: 1, interactive: false
+        }).addTo(dotLayer);
+      }
+      drawStationCodes();
+    } catch (err) {
+      console.warn('Station dots unavailable, retrying', err);
+      setTimeout(loadRailStations, 20000);
+    }
+  }
+
+  map.on('moveend', drawStationCodes);
+
   function drawRoutes() {
     const style = {
       color: currentTheme === 'dark' ? '#0f628a' : '#0284c7',
@@ -1410,8 +1478,9 @@
   const RELAY_URL = 'https://marc-relay.vincent-connor-ireland.workers.dev/';
   const MTA_URL = 'https://api-endpoint.mta.info/Dataservice/mtagtfsfeeds/';
   const MBTA_URL = 'https://api-v3.mbta.com/';
+  const VRE_URL = 'https://gtfs.vre.org/containercdngtfsupload/';
   let amtrak = [];
-  const commuter = { SEPTA: [], MARC: [], LIRR: [], 'Metro-North': [], MBTA: [] };
+  const commuter = { SEPTA: [], MARC: [], VRE: [], LIRR: [], 'Metro-North': [], MBTA: [] };
 
   // Some feeds refuse a normal request from a web page; a script tag (JSONP) is the other way in.
   function jsonp(url) {
@@ -1515,6 +1584,26 @@
     return gtfsTrains('MARC', positions, updates);
   }
 
+  // VRE asks for no more than one request a minute.
+  let vreTrains = [];
+  let vreFetched = 0;
+
+  async function fetchVre() {
+    if (Date.now() - vreFetched < 60000) return vreTrains;
+    vreFetched = Date.now();
+    try {
+      const [positions, updates] = await Promise.all([
+        feedEntities(VRE_URL + 'VehiclePositionFeed', RELAY_URL + 'vre-vp'),
+        feedEntities(VRE_URL + 'TripUpdateFeed', RELAY_URL + 'vre-tu').catch(() => [])
+      ]);
+      vreTrains = gtfsTrains('VRE', positions, updates);
+    } catch (err) {
+      vreFetched = 0;
+      throw err;
+    }
+    return vreTrains;
+  }
+
   // LIRR and Metro-North publish positions and delays together in one feed.
   async function fetchMta(agency, path) {
     const feed = await feedEntities(MTA_URL + path.replace('/', '%2F'), RELAY_URL + path.split('/')[0]);
@@ -1559,18 +1648,13 @@
     });
   }
 
-  const HIDDEN_KEY = 'rail-map-hidden';
   const hidden = new Set();
-  try {
-    JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]').forEach(name => hidden.add(name));
-  } catch {}
 
   document.querySelectorAll('#railroads input').forEach(box => {
     box.checked = !hidden.has(box.value);
     box.addEventListener('change', () => {
       if (box.checked) hidden.delete(box.value);
       else hidden.add(box.value);
-      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hidden])); } catch {}
       combine();
     });
   });
@@ -1634,6 +1718,7 @@
     for (const [name, get] of [
       ['SEPTA', fetchSepta],
       ['MARC', fetchMarc],
+      ['VRE', fetchVre],
       ['LIRR', () => fetchMta('LIRR', 'lirr/gtfs-lirr')],
       ['Metro-North', () => fetchMta('Metro-North', 'mnr/gtfs-mnr')],
       ['MBTA', fetchMbta]
@@ -1697,6 +1782,7 @@
   load();
   loadTracks();
   loadCommuterTracks();
+  loadRailStations();
   loadStations();
   setInterval(load, 30000);
 })();
