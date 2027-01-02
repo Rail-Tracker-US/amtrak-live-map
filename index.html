@@ -1351,7 +1351,8 @@
   function duration(minutes) {
     const h = Math.floor(minutes / 60);
     const m = minutes % 60;
-    return h ? `${h}h ${m}m` : `${m} min`;
+    if (!h) return `${m} min`;
+    return m ? `${h} hr ${m} min` : `${h} hr`;
   }
 
   function drawLatest() {
@@ -1447,7 +1448,7 @@
       const popup = `
         <div class="pop-title">${esc(t.routeName || 'Amtrak')} · Train ${esc(t.trainNum || label)}</div>
         <div class="pop-route">${esc(t.origName || '—')} → ${esc(t.destName || '—')}</div>
-        <div class="pop-badge ${c}">${esc(statusText)}</div>
+        <div class="pop-badge ${c}">${esc(statusText.replace(/(\d+) min (late|early)/i, (_, n, word) => `${duration(Number(n))} ${word}`))}</div>
         <div class="pop-grid">
           <span class="pop-label">Next stop</span><span class="pop-val">${esc(next)}</span>
           <span class="pop-label">Consist</span><span class="pop-val">${esc(t.consist || 'Not reported')}</span>
