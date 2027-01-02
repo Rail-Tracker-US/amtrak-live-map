@@ -534,8 +534,6 @@
   }
   .results[hidden] { display: none; }
 
-  #feedProblems:empty { display: none; }
-
   /* Map */
   .mapbox {
     position: relative;
@@ -968,7 +966,7 @@
     <section class="card">
       <h2>Latest trains</h2>
       <div id="latest" class="rows latest"></div>
-      <div id="feedProblems" class="feednote"></div>
+      <div id="feedStatus" class="feednote"></div>
       <div class="feednote">Amtrak data is from Amtraker; commuter data is from SEPTA and MARC (MDOT MTA). Refreshes every 30 seconds; positions depend on Amtrak’s latest report.</div>
       <a class="service" href="https://www.amtrak.com/track-your-train.html" target="_blank" rel="noopener">
         <span>Official Amtrak tracker</span>
@@ -1224,6 +1222,7 @@
   const trackRenderer = L.canvas({ padding: 0.5 });
   let tracks = null;
   let drawnKey = '';
+  let trackState = 'loading';
 
   async function loadTracks() {
     try {
@@ -1237,11 +1236,16 @@
         features.push(...data.features);
         more = data.features.length > 0 && Boolean(data.exceededTransferLimit || data.properties?.exceededTransferLimit);
       }
-      if (!features.length) return;
+      if (!features.length) throw new Error('Track data was empty');
       tracks = features;
+      trackState = 'loaded';
+      showFeedStatus();
       drawRoutes();
     } catch (err) {
-      console.warn('Using straight station-to-station lines', err);
+      console.warn('Track data unavailable, retrying', err);
+      trackState = 'could not load, retrying';
+      showFeedStatus();
+      setTimeout(loadTracks, 20000);
     }
   }
 
@@ -1424,7 +1428,6 @@
   const MARC_URL = 'https://mdotmta-gtfs-rt.s3.amazonaws.com/MARC+RT/';
   let amtrak = [];
   const commuter = { SEPTA: [], MARC: [] };
-  const feedProblems = new Set();
 
   // Some feeds refuse a normal request from a web page; a script tag (JSONP) is the other way in.
   function jsonp(url) {
@@ -1552,18 +1555,24 @@
     });
   }
 
+  const feedState = { SEPTA: 'loading', MARC: 'loading' };
+
+  function showFeedStatus() {
+    document.getElementById('feedStatus').textContent =
+      `SEPTA: ${feedState.SEPTA} · MARC: ${feedState.MARC} · Route lines: ${trackState}`;
+  }
+
   function combine() {
     all = [...amtrak, ...commuter.SEPTA, ...commuter.MARC];
     paint();
-    const note = document.getElementById('feedProblems');
-    note.textContent = feedProblems.size ? `Could not load: ${[...feedProblems].join(', ')}` : '';
+    showFeedStatus();
   }
 
   function loadCommuter() {
     for (const [name, get] of [['SEPTA', fetchSepta], ['MARC', fetchMarc]]) {
       get()
-        .then(trains => { commuter[name] = trains; feedProblems.delete(name); })
-        .catch(err => { commuter[name] = []; feedProblems.add(name); console.warn(name, err); })
+        .then(trains => { commuter[name] = trains; feedState[name] = `${trains.length} trains`; })
+        .catch(err => { commuter[name] = []; feedState[name] = 'could not load'; console.warn(name, err); })
         .finally(combine);
     }
   }
